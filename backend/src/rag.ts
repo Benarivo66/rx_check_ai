@@ -14,7 +14,7 @@ const openai = new OpenAI({
 });
 
 const EMBEDDING_MODEL = 'gemini-embedding-001';
-const CHAT_MODEL = 'gemini-3-flash';
+const CHAT_MODEL = 'gemini-3.5-flash-lite'; // or 'gemini-3-flash-preview'
 
 export interface DocChunk {
   id: string;
@@ -38,9 +38,6 @@ export interface ClinicalAnswer {
   citations: Citation[];
 }
 
-/**
- * Extracts pages 28–143 (Chapters 1–5) from the Nigeria Standard Treatment Guidelines PDF.
- */
 export async function extractPdfChapters(
   pdfPath: string,
   startPage = 28,
@@ -64,21 +61,46 @@ export async function extractPdfChapters(
 function cleanExtractedText(raw: string): string {
   return raw
     .replace(/\r\n/g, '\n')
+    .replace(/--\s*\d+\s+of\s+\d+\s*--/gi, '\n')
     .replace(/Standard Treatment Guidelines\s*\d*/gi, '')
     .replace(/^\s*\d+\s*$/gm, '')
+    .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
-/**
- * Splits guideline text into condition-scoped chunks using a look-ahead heuristic
- * where a Condition Heading immediately precedes an "Introduction" anchor.
- */
+function isLikelyConditionHeading(line: string, nextLine: string): boolean {
+  const cleaned = line.trim();
+  if (cleaned.length < 3 || cleaned.length > 100) return false;
+  if (/^(chapter\s+\d+|introduction|clinical features|investigations|treatment|non-drug|drug treatment|differential diagnosis|complications|prevention|referral|note)\b/i.test(cleaned)) {
+    return false;
+  }
+  if (/^--\s*\d+\s+of\s+\d+\s*--$/i.test(cleaned)) return false;
+  if (/[;]$/.test(cleaned)) return false;
+
+  const endsWithPeriod = /\.$/.test(cleaned);
+  const nextIsSectionHeader = /^(introduction|clinical features|investigations|treatment|non-drug|drug treatment)\b/i.test(
+    nextLine.trim()
+  );
+
+  // Heading before a standard subheading, or short non-sentence title line
+  if (nextIsSectionHeader && !endsWithPeriod) return true;
+  if (!endsWithPeriod && cleaned.length <= 65 && !/\b(mg|ml|mcg|g|tablet|tab|capsule|cap|injection|inj|syrup|daily|twice|thrice|hours|days|weeks)\b/i.test(cleaned)) {
+    const words = cleaned.split(/\s+/);
+    const capitalizedWords = words.filter((w) => /^[A-Z]/.test(w)).length;
+    if (words.length >= 1 && words.length <= 8 && capitalizedWords / words.length >= 0.6) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function chunkClinicalGuidelines(
   source: string,
   rawText: string,
-  maxChars = 1800,
-  overlapChars = 200
+  maxChars = 1600,
+  overlapChars = 250
 ): Array<{ id: string; source: string; condition: string; text: string }> {
   const lines = rawText.split('\n').map((l) => l.trim());
   const sections: Array<{ condition: string; body: string }> = [];
@@ -90,27 +112,16 @@ export function chunkClinicalGuidelines(
     const line = lines[i] ?? '';
     if (!line) continue;
 
-    // Look ahead for the next non-empty line
     let nextLine = '';
     for (let j = i + 1; j < lines.length; j++) {
-      const candidate = lines[j];
+      const candidate = lines[j]?.trim();
       if (candidate) {
         nextLine = candidate;
         break;
       }
     }
 
-    const isHeadingCandidate =
-      line.length >= 3 &&
-      line.length <= 90 &&
-      !/[.:;]$/.test(line) &&
-      !/^(introduction|clinical features|investigations|treatment|non-drug|drug treatment|differential diagnosis|complications|prevention)/i.test(
-        line
-      );
-
-    const nextIsIntroduction = /^introduction\b/i.test(nextLine);
-
-    if (isHeadingCandidate && nextIsIntroduction) {
+    if (isLikelyConditionHeading(line, nextLine)) {
       if (buffer.length > 0) {
         sections.push({
           condition: currentCondition,
@@ -136,28 +147,35 @@ export function chunkClinicalGuidelines(
   let counter = 0;
 
   for (const section of sections) {
-    const fullText = `Condition: ${section.condition}\n${section.body}`;
-    if (fullText.length <= maxChars) {
+    const headerPrefix = `Condition: ${section.condition}\n`;
+    const bodyText = section.body;
+
+    if ((headerPrefix + bodyText).length <= maxChars) {
       chunks.push({
         id: `${source}#${counter++}`,
         source,
         condition: section.condition,
-        text: fullText,
+        text: `${headerPrefix}${bodyText}`,
       });
       continue;
     }
 
+    const sliceBudget = Math.max(400, maxChars - headerPrefix.length);
+    const step = Math.max(100, sliceBudget - overlapChars);
+
     let start = 0;
-    while (start < fullText.length) {
-      const slice = fullText.slice(start, start + maxChars);
-      chunks.push({
-        id: `${source}#${counter++}`,
-        source,
-        condition: section.condition,
-        text: slice,
-      });
-      if (start + maxChars >= fullText.length) break;
-      start += maxChars - overlapChars;
+    while (start < bodyText.length) {
+      const part = bodyText.slice(start, start + sliceBudget).trim();
+      if (part) {
+        chunks.push({
+          id: `${source}#${counter++}`,
+          source,
+          condition: section.condition,
+          text: `${headerPrefix}${part}`,
+        });
+      }
+      if (start + sliceBudget >= bodyText.length) break;
+      start += step;
     }
   }
 
@@ -199,7 +217,10 @@ export async function indexDocuments(
 
   const files = fs
     .readdirSync(docsDir)
-    .filter((f: string) => f.endsWith('.pdf') || f.endsWith('.txt') || f.endsWith('.md'));
+    .filter((f: string) => {
+      const lower = f.toLowerCase();
+      return lower.endsWith('.pdf') || lower.endsWith('.txt') || lower.endsWith('.md');
+    });
 
   const chunksToEmbed: Array<{
     id: string;
@@ -210,11 +231,11 @@ export async function indexDocuments(
 
   for (const file of files) {
     const fullPath = path.join(docsDir, file);
-    const rawText = file.endsWith('.pdf')
+    const rawText = file.toLowerCase().endsWith('.pdf')
       ? await extractPdfChapters(fullPath)
       : fs.readFileSync(fullPath, 'utf8');
 
-    if (file.endsWith('.pdf')) {
+    if (file.toLowerCase().endsWith('.pdf')) {
       const mdOut = path.join(docsDir, `${path.parse(file).name}_ch1_5.md`);
       fs.writeFileSync(mdOut, rawText, 'utf8');
     }
@@ -255,16 +276,22 @@ function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+
 async function expandClinicalQuery(prompt: string, ageGroup?: string): Promise<string> {
-  const ageContext = ageGroup ? `Patient age group: ${ageGroup}.` : '';
+  const ageContext = ageGroup ? `Age group: ${ageGroup}.` : '';
   const completion = await openai.chat.completions.create({
     model: CHAT_MODEL,
-    temperature: 0.2,
+    temperature: 0,
     messages: [
       {
         role: 'system',
-        content:
-          'Expand the clinical question with relevant Nigerian Standard Treatment Guidelines medical synonyms, drug classes, and first-line/second-line terms into a concise single-paragraph search query.',
+        content: [
+          'Rewrite and lightly expand the clinical query for vector search against the Nigeria Standard Treatment Guidelines (STG).',
+          'Keep only terms directly relevant to the user question and specified age group.',
+          'Include standard clinical synonyms, Nigerian STG terminology, and core first-line/second-line terms only when directly tied to the question.',
+          'Do not list unrelated conditions, speculative regimens, or extra drug classes not implied by the question.',
+          'Return a single concise sentence with no bullet points or preamble.',
+        ].join(' '),
       },
       {
         role: 'user',
@@ -280,7 +307,7 @@ export async function answerFromDocuments(
   docIndex: DocChunk[],
   prompt: string,
   ageGroup?: string,
-  topK = 5
+  topK = 6
 ): Promise<ClinicalAnswer> {
   if (docIndex.length === 0) {
     return {
@@ -329,8 +356,9 @@ export async function answerFromDocuments(
         role: 'system',
         content: [
           'You are a clinical decision-support assistant for Nigerian clinicians grounded strictly in the Nigeria Standard Treatment Guidelines (STG).',
-          'Answer using ONLY the provided guideline excerpts. Clearly separate Non-Drug Treatment and Drug Treatment (including exact dosages, routes, frequencies, and durations when present).',
-          'Cite sources inline as [Source 1], [Source 2], etc. If the provided excerpts do not cover the condition or regimen, explicitly state that it is not found in Chapters 1–5 of the guidelines.',
+          'Always structure your response into two distinct sections using exact headings: "## Non-Drug Treatment" and "## Drug Treatment".',
+          'Under "## Drug Treatment", preserve every exact numeric prescription figure, strength, volume, and unit from the excerpts—including mg, g, mcg, mL, IU, %, routes (PO, IV, IM), dosing intervals/frequencies, and durations. Never round away or omit numeric dose/volume figures that appear in the excerpts.',
+          'Cite sources inline as [Source 1], [Source 2], etc. If a condition or regimen is not covered in the provided excerpts, state clearly which part is missing while still reporting any relevant non-drug or drug details present in the excerpts.',
           ageInstruction,
         ].join(' '),
       },
