@@ -1,0 +1,111 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #ffffff;
+  color: #111111;
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 720px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+.header h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+
+.subtitle {
+  margin: 0 0 1.25rem;
+  color: #333333;
+  font-size: 0.95rem;
+}
+
+.disclaimer {
+  border: 1px solid #111111;
+  background: #f5f5f5;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  margin-bottom: 1.5rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+select,
+textarea {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+
+button {
+  margin-top: 0.35rem;
+  padding: 0.75rem 1rem;
+  background: #111111;
+  color: #ffffff;
+  border: 1px solid #111111;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #777777;
+  border-color: #777777;
+  cursor: not-allowed;
+}
+
+.error {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid #111111;
+  background: #eeeeee;
+  font-weight: 600;
+}
+
+.response-box {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 1px solid #111111;
+}
+
+.response-box h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.answer-text {
+  white-space: pre-wrap;
+}
+
+.citations {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #cccccc;
+  font-size: 0.85rem;
+  color: #333333;
+}
+
+.citations ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
