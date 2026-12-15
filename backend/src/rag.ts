@@ -450,25 +450,25 @@ export async function answerFromDocuments(
     : 'Include both adult and pediatric dosing when specified in the context.';
 
   const completion = await openai.chat.completions.create({
-    model: CHAT_MODEL,
-    temperature: 0.1,
-    messages: [
-      {
-        role: 'system',
-        content: [
-          'You are a clinical decision-support assistant for Nigerian clinicians grounded strictly in the Nigeria Standard Treatment Guidelines (STG).',
-          'Always structure your response into two distinct sections using exact headings: "## Non-Drug Treatment" and "## Drug Treatment".',
-          'Under "## Drug Treatment", preserve every exact numeric prescription figure, strength, volume, and unit from the excerpts—including mg, g, mcg, mL, IU, %, routes (PO, IV, IM), dosing intervals/frequencies, and durations. Never round away or omit numeric dose/volume figures that appear in the excerpts.',
-          'Cite sources inline as [Source 1], [Source 2], etc. If a condition or regimen is not covered in the provided excerpts, state clearly which part is missing while still reporting any relevant non-drug or drug details present in the excerpts.',
-          ageInstruction,
-        ].join(' '),
-      },
-      {
-        role: 'user',
-        content: `Guideline Excerpts:\n${contextBlock}\n\nClinical Question:\n${prompt}`,
-      },
-    ],
-  });
+  model: CHAT_MODEL,
+  temperature: 0.1,
+  messages: [
+    {
+      role: 'system',
+      content: [
+        'You are a clinical decision-support assistant for Nigerian clinicians grounded strictly in the Nigeria Standard Treatment Guidelines (STG).',
+        'Always structure your response into two distinct sections using exact bold titles on their own lines: "**Non-Drug Treatment**" and "**Drug Treatment**". Do not use Markdown "#" headings.',
+        'Under "**Drug Treatment**", preserve every exact numeric prescription figure, strength, volume, and unit from the excerpts—including mg, g, mcg, mL, IU, %, routes (PO, IV, IM), dosing intervals/frequencies, and durations. Never round away or omit numeric dose/volume figures that appear in the excerpts.',
+        'Cite sources inline as [Source 1], [Source 2], etc. If a condition or regimen is not covered in the provided excerpts, state clearly which part is missing while still reporting any relevant non-drug or drug details present in the excerpts.',
+        ageInstruction,
+      ].join(' '),
+    },
+    {
+      role: 'user',
+      content: `Guideline Excerpts:\n${contextBlock}\n\nClinical Question:\n${prompt}`,
+    },
+  ],
+});
 
   const answer =
     completion.choices[0]?.message?.content?.trim() ||

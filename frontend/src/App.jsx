@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import './App.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
@@ -107,7 +108,9 @@ export default function App() {
       {answer && (
         <section className="response-box">
           <h2>Guideline Reference</h2>
-          <div className="answer-text">{answer}</div>
+          <div className="answer-text">
+            <ReactMarkdown>{answer}</ReactMarkdown>
+          </div>
 
           {citations.length > 0 && (
             <div className="citations">
