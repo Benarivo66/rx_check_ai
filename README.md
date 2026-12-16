@@ -36,10 +36,23 @@ Verification: Running `ls -l ~/.ssh/<your-key>.pem` shows -r-------- (400 permis
 4.Connect to Your EC2 Instance:1 min.Run `ssh -i ~/.ssh/<your-key>.pem ubuntu@<EC2_PUBLIC_IP>` (type yes if prompted on first connect).Verification: Your terminal prompt changes to ubuntu@ip-...:~$.
 
 # PULL CHANGES
-cd ~/rx_check_ai
-git pull
-cd ~/rx_check_ai/frontend && npm run build
-pm2 restart all && pm2 save
+-mkdir -p ~/.ssh
+cp /mnt/c/Users/antho/Downloads/rx-check-ai-key.pem ~/.ssh/rx-check-ai-key.pem
+chmod 400 ~/.ssh/rx-check-ai-key.pem
+<!-- the above because of wsl -->
+ls -la ~/.ssh
+-ssh -i rx-check-ai-key.pem ubuntu@54.211.106.90
+-cd /path/to/your-project
+-git pull origin Bud
+-cd backend   
+-npm install
+-cd frontend  
+-npm install
+-npm run build
+-pm2 restart all
+-pm2 status
+-pm2 logs --lines 50
+-Open your app in the browser via your Elastic IP and do a hard refresh (Ctrl + Shift + R or Cmd + Shift + R) so the browser doesn't serve old cached CSS/JS.
 
 # EC2 DEPLOY STEPS
 This guide covers deploying, verifying, and updating `rx-check-ai` on an Ubuntu AWS EC2 instance (`t3.micro`) from a local WSL terminal using `npm`, `pm2`, and an Elastic IP (`54.211.106.90`).

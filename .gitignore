@@ -156,3 +156,6 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 backend/docs/*.pdf
+
+# runtime data
+data/

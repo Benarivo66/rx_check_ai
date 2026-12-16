@@ -1,9 +1,13 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import express, { type Request, type Response } from 'express';
+import express, { NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { answerFromDocuments, indexDocuments } from './rag.js';
-
+import {
+  getVisitorId,
+  trackUniqueVisitor,
+  getUniqueVisitorCount,
+} from "./metadata.js";
 interface IndexedChunk {
   condition?: string;
 }
@@ -18,6 +22,42 @@ app.use(express.json());
 
 const docsDir = path.resolve(process.cwd(), 'docs');
 let docIndex = await indexDocuments(docsDir);
+
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (req.path === "/health" || req.path === "/api/unique-visitors") {
+    return next();
+  }
+
+  const visitorId = getVisitorId(req);
+  void trackUniqueVisitor(visitorId).catch((err) => {
+    console.error("Failed to track unique visitor:", err);
+  });
+
+  next();
+});
+
+// 2. Endpoint: read the persisted unique visitor count over HTTP
+app.get("/api/unique-visitors", async (req: Request, res: Response) => {
+  if (
+    process.env.STATS_KEY &&
+    req.headers["x-stats-key"] !== process.env.STATS_KEY
+  ) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  try {
+    const uniqueVisitors = await getUniqueVisitorCount();
+    return res.json({ uniqueVisitors });
+  } catch (err) {
+    console.error("Failed to read unique visitor count:", err);
+    return res.status(500).json({ error: "Failed to load visitor count" });
+  }
+});
+
+// 3. Your existing rx_check_ai routes go below the middleware
+app.get("/health", (_req: Request, res: Response) => {
+  res.json({ status: "ok" });
+});
 
 app.post('/api/reindex', async (req: Request, res: Response) => {
   try {
